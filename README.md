@@ -7,7 +7,13 @@
 A complete championship curling match against the CPU in a single
 static HTML file (`game/index.html`, no network, no assets) — arena
 crowd, floodlights, animated sweepers, ice spray, commentary ticker
-and a full scoreboard. You play RED, the CPU plays YELLOW. Four ends,
+and a full scoreboard, presented like a TV broadcast: a live
+**HOUSE CAM** inset magnifying the house, a **momentum meter**,
+**slow-motion replays** on big hits, ghost-stone tracers, confetti,
+an excitable crowd, and **8 unlockable achievements** (ON THE BUTTON,
+DOUBLE TAKEOUT, THE STEAL, BIG END…) with unlock toasts and an
+achievement wall on the final screen. You play RED, the CPU plays
+YELLOW. Four ends,
 four stones each per end, hammer (last stone) goes to whoever did not
 score, tied matches go to an extra end. Pick your CPU: CLUB, PRO or
 OLYMPIC (← / → on the title screen).
