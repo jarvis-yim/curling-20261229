@@ -12,8 +12,18 @@ and a full scoreboard, presented like a TV broadcast: a live
 **slow-motion replays** on big hits, ghost-stone tracers, confetti,
 an excitable crowd, and **8 unlockable achievements** (ON THE BUTTON,
 DOUBLE TAKEOUT, THE STEAL, BIG END…) with unlock toasts and an
-achievement wall on the final screen. You play RED, the CPU plays
-YELLOW. Four ends,
+achievement wall on the final screen.
+
+**Championship ladder**: beat three CPU skips with distinct
+personalities — 🧱 THE WALL (defender: guards and freezes),
+🔨 THE HAMMER (attacker: blasts everything) and 🎯 THE SNIPER
+(draws buried on the button) — to lift the trophy. **The ice
+changes every end** (fast / curly / heavy, announced on a chip and
+the end banner), so weights and curl must be re-read each end. A
+looping **replay inset** replays your last stone with its path
+trace and rating (V toggles), the final screen charts **every
+stone you threw** (distance from the button, % in the house), and
+you can pick your **team colour** (C on the title screen). Four ends,
 four stones each per end, hammer (last stone) goes to whoever did not
 score, tied matches go to an extra end. Pick your CPU: CLUB, PRO or
 OLYMPIC (← / → on the title screen).
@@ -45,7 +55,7 @@ OLYMPIC (← / → on the title screen).
   rock, sweeps its own light stones, and throws takeouts (or full
   clearing weight) when you sit shot rock.
 
-Keys: H help · P pause · M mute · R restart · ENTER advance.
+Keys: H help · P pause · M mute · V replay · R restart · C colour · ENTER advance.
 Touch press/release also charges and throws.
 
 ## Run it
