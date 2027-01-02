@@ -10,9 +10,13 @@ crowd, floodlights, animated sweepers, ice spray, commentary ticker
 and a full scoreboard, presented like a TV broadcast: a live
 **HOUSE CAM** inset magnifying the house, a **momentum meter**,
 **slow-motion replays** on big hits, ghost-stone tracers, confetti,
-an excitable crowd, and **8 unlockable achievements** (ON THE BUTTON,
-DOUBLE TAKEOUT, THE STEAL, BIG END…) with unlock toasts and an
-achievement wall on the final screen.
+an excitable crowd, and **12 unlockable achievements** (ON THE BUTTON,
+DOUBLE TAKEOUT, THE STEAL, BIG END, COMEBACK KID…) with unlock
+toasts and an achievement wall on the final screen. Your career,
+settings and lifetime stats **persist between visits** (localStorage),
+with a settings panel (S: volume, colour-blind ○/△ stone marks,
+replay inset, team colour), stone-on-ice rumble and crowd-wash
+ambience, drifting floodlight shafts and twinkling ice crystals.
 
 **Championship ladder**: beat three CPU skips with distinct
 personalities — 🧱 THE WALL (defender: guards and freezes),
@@ -27,6 +31,11 @@ you can pick your **team colour** (C on the title screen). Four ends,
 four stones each per end, hammer (last stone) goes to whoever did not
 score, tied matches go to an extra end. Pick your CPU: CLUB, PRO or
 OLYMPIC (← / → on the title screen).
+
+**Target Challenge** (T on the title screen): six stones against
+three obstacle stones on changing ice, zone scoring — button 100,
+inner house 60, house 30, guard zone 10, obstacle takeout +25 —
+with a grade, per-stone chart and a persistent best score.
 
 ## How to play
 
@@ -55,7 +64,9 @@ OLYMPIC (← / → on the title screen).
   rock, sweeps its own light stones, and throws takeouts (or full
   clearing weight) when you sit shot rock.
 
-Keys: H help · P pause · M mute · V replay · R restart · C colour · ENTER advance.
+Keys: H help · P pause · M mute · V replay · R restart · C colour ·
+S settings · B colour-blind marks · +/− volume · T challenge ·
+X concede (from pause) · ENTER advance.
 Touch press/release also charges and throws.
 
 ## Run it
