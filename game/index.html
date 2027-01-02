@@ -71,8 +71,16 @@ function freshMatch(diffIdx) {
     msg: '', msgT: 0, commentary: 'Welcome to the championship sheet!',
     particles: [], floaters: [], rings: [], trail: [],
     shake: 0, time: 0, aiTimer: 0, endTimer: 0,
-    stats: { draws: 0, drawDist: 0, takeouts: 0, perfect: 0, best: null },
+    stats: { draws: 0, drawDist: 0, takeouts: 0, perfect: 0, best: null, guards: 0, steals: 0 },
     lastRating: null, tutorial: true, sweepPhase: 0,
+    // round-2 broadcast layer: achievements, momentum, slow-mo, crowd
+    achievements: {}, toasts: [], excite: 0, slowmo: 0,
+    endBannerT: 0, endBannerText: '', throwSnap: null, confetti: [],
+    pebbles: Array.from({ length: 1100 }, () => ({
+      x: SHEET.x0 + Math.random() * (SHEET.x1 - SHEET.x0),
+      y: SHEET.y0 + Math.random() * (SHEET.y1 - SHEET.y0),
+      r: 0.8 + Math.random() * 1.9, o: 0.05 + Math.random() * 0.13
+    })),
     crowdSeed: Array.from({ length: 260 }, () => Math.random()),
     scratches: Array.from({ length: 90 }, () => ({
       x: SHEET.x0 + Math.random() * (SHEET.x1 - SHEET.x0),
@@ -92,6 +100,39 @@ const speedOf = s => Math.hypot(s.vx, s.vy);
 const anyMoving = () => G.stones.some(s => !s.dead && speedOf(s) > 5);
 function say(text, secs) { G.msg = text; G.msgT = secs || 2.8; }
 function comment(text) { G.commentary = text; }
+
+// ---- achievements: broadcast-style unlock toasts ----
+const ACHIEVEMENTS = [
+  { id: 'button',  icon: '🎯', name: 'ON THE BUTTON',   desc: 'Draw a stone onto the button' },
+  { id: 'takeout', icon: '💥', name: 'FIRST BLOOD',     desc: 'Knock a CPU stone out of play' },
+  { id: 'double',  icon: '🔥', name: 'DOUBLE TAKEOUT',  desc: 'Remove two CPU stones in one shot' },
+  { id: 'wall',    icon: '🧱', name: 'THE WALL',        desc: 'Stand two guards in one end' },
+  { id: 'steal',   icon: '🦹', name: 'THE STEAL',       desc: 'Score without the hammer' },
+  { id: 'bigend',  icon: '🌋', name: 'BIG END',         desc: 'Score 3+ in a single end' },
+  { id: 'blank',   icon: '🧊', name: 'ICE COLD',        desc: 'Force a blank end' },
+  { id: 'sweep',   icon: '🧹', name: 'SWEEP MASTER',    desc: 'Sweep a stone into the house' }
+];
+function unlock(id) {
+  if (G.achievements[id]) return;
+  const a = ACHIEVEMENTS.find(x => x.id === id);
+  if (!a) return;
+  G.achievements[id] = true;
+  G.toasts.push({ icon: a.icon, name: a.name, desc: a.desc, t: 0 });
+  G.excite = Math.min(1, G.excite + 0.45);
+  cheer(false);
+}
+function confettiRain(n) {
+  const cols = ['#ffd43b', '#ff8787', '#8ce99a', '#a5d8ff', '#d0bfff', '#fff'];
+  for (let i = 0; i < (n || 90); i++) {
+    G.confetti.push({
+      x: Math.random() * W, y: -20 - Math.random() * 180,
+      vx: (Math.random() - 0.5) * 60, vy: 90 + Math.random() * 130,
+      rot: Math.random() * Math.PI, vr: (Math.random() - 0.5) * 9,
+      w: 5 + Math.random() * 6, h: 3 + Math.random() * 5,
+      color: cols[i % cols.length], t: 0, life: 2.6 + Math.random()
+    });
+  }
+}
 function gauss() { return (Math.random() + Math.random() + Math.random() - 1.5) / 1.5; }
 
 // ---- tiny synth: thocks, sweeps, cheers ----
@@ -139,6 +180,8 @@ function startEnd() {
   G.thrown = { red: 0, yellow: 0 };
   G.active = null; G.sweeping = false; G.trail = [];
   G.turn = other(G.hammer);           // non-hammer throws first
+  G.endBannerText = G.endScores.length >= TOTAL_ENDS ? 'EXTRA END' : 'END ' + G.end;
+  G.endBannerT = 1.6;
   nextThrow();
 }
 function stonesLeft(team) { return STONES_PER_END - G.thrown[team]; }
@@ -182,6 +225,10 @@ function throwStone(team, angle, power, spin) {
   G.stones.push(s);
   G.thrown[team]++;
   G.active = s;
+  G.throwSnap = {
+    yellowDead: G.stones.filter(o => o.team === 'yellow' && o.dead).length,
+    swept: false
+  };
   G.trail = [{ x: s.x, y: s.y }];
   G.phase = 'slide';
   G.sweeping = false;
@@ -212,12 +259,19 @@ function finishEnd() {
   G.endScores.push(rec);
   G.phase = 'endScore';
   G.endTimer = 0;
-  if (!scorer) { say('Blank end — nobody scores.', 3); comment('Blank end. Hammer stays put.'); }
+  if (!scorer) {
+    say('Blank end — nobody scores.', 3); comment('Blank end. Hammer stays put.');
+    if (G.hammer === 'yellow') unlock('blank');
+  }
   else if (scorer === 'red') {
     say('You score ' + pts + (pts === 1 ? ' point!' : ' points!'), 3);
     comment('Red takes ' + pts + ' in end ' + G.end + '. The crowd loves it!');
     cheer(pts >= 2);
     burst(HOUSE_X, CY, '#ffd43b', 46);
+    G.excite = 1;
+    confettiRain(pts >= 3 ? 170 : 90);
+    if (G.hammer === 'yellow') { G.stats.steals++; unlock('steal'); }
+    if (pts >= 3) unlock('bigend');
   } else {
     say('CPU scores ' + pts + (pts === 1 ? ' point.' : ' points.'), 3);
     comment('Yellow takes ' + pts + '. Red needs an answer.');
@@ -325,6 +379,7 @@ function stepPhysics(dt) {
       const sp = speedOf(s);
       if (sp < 0.5) { s.vx = 0; s.vy = 0; continue; }
       const sweeping = s === G.active && G.sweeping;
+      if (sweeping && s.team === 'red' && G.throwSnap) G.throwSnap.swept = true;
       const fr = sweeping ? SWEEP_FRICTION : FRICTION;
       // curl: lateral bend that grows as the stone slows
       const curlA = s.spin * 34 * Math.max(0, 1 - sp / 760) * (sweeping ? 0.28 : 1);
@@ -367,7 +422,11 @@ function stepPhysics(dt) {
             G.shake = Math.max(G.shake, hit * 5);
             G.rings.push({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, r: 8, t: 0, color: 'rgba(255,255,255,.8)' });
             burst((a.x + b.x) / 2, (a.y + b.y) / 2, '#e7f5ff', Math.round(4 + hit * 16));
-            if (hit > 0.55) floater((a.x + b.x) / 2, (a.y + b.y) / 2 - 34, 'CRACK!', '#ffe066', 30);
+            if (hit > 0.55) {
+              floater((a.x + b.x) / 2, (a.y + b.y) / 2 - 34, 'CRACK!', '#ffe066', 30);
+              G.slowmo = Math.max(G.slowmo, 0.42);        // broadcast slow-mo on big hits
+              G.excite = Math.min(1, G.excite + 0.35);
+            }
           }
         }
       }
@@ -417,6 +476,7 @@ function ratePlayerStone(s) {
     G.lastRating = { text: 'PERFECT — ON THE BUTTON!', color: '#ffd43b' };
     G.stats.perfect++; cheer(true); burst(s.x, s.y, '#ffd43b', 40);
     floater(s.x, s.y - 52, '★ PERFECT ★', '#ffd43b', 34);
+    unlock('button'); G.excite = 1; confettiRain(70);
   } else if (inHouse && d < 62) {
     G.lastRating = { text: 'GREAT DRAW', color: '#8ce99a' };
     floater(s.x, s.y - 48, 'GREAT!', '#8ce99a', 30); cheer(false);
@@ -434,6 +494,16 @@ function ratePlayerStone(s) {
     if (G.stats.best == null || d < G.stats.best) G.stats.best = Math.round(d);
   }
   if (knockedOut && (G.shot === 'hit' || G.shot === 'blast')) G.stats.takeouts++;
+  // achievement checks for this throw
+  const removed = G.throwSnap
+    ? G.stones.filter(o => o.team === 'yellow' && o.dead).length - G.throwSnap.yellowDead : 0;
+  if (removed >= 1) { unlock('takeout'); G.stats.takeouts += (G.shot === 'hit' || G.shot === 'blast') ? 0 : removed; }
+  if (removed >= 2) unlock('double');
+  if (inHouse && G.throwSnap && G.throwSnap.swept) unlock('sweep');
+  const guardsUp = liveStones().filter(o => o.team === 'red' &&
+    o.x > HOG_X && o.x < HOUSE_X - HOUSE_R && Math.abs(o.y - CY) < HOUSE_R).length;
+  G.stats.guards = guardsUp;
+  if (guardsUp >= 2) unlock('wall');
 }
 
 // ============================================================
@@ -471,7 +541,8 @@ function drawArena() {
   for (let row = 0; row < 3; row++) {
     for (let i = 0; i < 86; i++) {
       const seed = G.crowdSeed[(row * 86 + i) % G.crowdSeed.length];
-      const bob = Math.sin(G.time * 2.2 + seed * 20) * 1.6;
+      const wave = Math.sin(G.time * (2.2 + G.excite * 5) + seed * 20 + i * 0.14);
+      const bob = wave * (1.6 + G.excite * 4.2);
       const x = 14 + i * 14.8, y = 96 + row * 7 + bob * 0.4;
       const hues = ['#748ffc', '#ffa8a8', '#ffd43b', '#8ce99a', '#e7f5ff', '#d0bfff'];
       circle(x, y, 3.1, hues[Math.floor(seed * hues.length)]);
@@ -524,6 +595,26 @@ function drawSheet() {
     ctx.fillStyle = 'rgba(255,255,255,' + (0.05 + (i % 2) * 0.04) + ')';
     ctx.fillRect(SHEET.x0, SHEET.y0 + i * 76, SHEET.x1 - SHEET.x0, 38);
   }
+  // pebbled ice texture (the little bumps real curling ice is sprayed with)
+  for (const p of G.pebbles) {
+    ctx.fillStyle = 'rgba(255,255,255,' + p.o + ')';
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(70,120,180,' + (p.o * 0.55) + ')';
+    ctx.beginPath(); ctx.arc(p.x + p.r * 0.7, p.y + p.r * 0.8, p.r * 0.8, 0, Math.PI * 2); ctx.fill();
+  }
+  // floodlight pools on the ice
+  for (const lx of [300, 700, 1050]) {
+    const pool = ctx.createRadialGradient(lx, CY - 60, 30, lx, CY - 40, 330);
+    pool.addColorStop(0, 'rgba(255,250,225,.16)'); pool.addColorStop(1, 'rgba(255,250,225,0)');
+    ctx.fillStyle = pool;
+    ctx.fillRect(lx - 330, SHEET.y0, 660, SHEET.y1 - SHEET.y0);
+  }
+  // frost creeping in from the boards
+  const frost = ctx.createLinearGradient(0, SHEET.y0, 0, SHEET.y1);
+  frost.addColorStop(0, 'rgba(240,249,255,.5)'); frost.addColorStop(0.12, 'rgba(240,249,255,0)');
+  frost.addColorStop(0.88, 'rgba(240,249,255,0)'); frost.addColorStop(1, 'rgba(240,249,255,.5)');
+  ctx.fillStyle = frost;
+  ctx.fillRect(SHEET.x0, SHEET.y0, SHEET.x1 - SHEET.x0, SHEET.y1 - SHEET.y0);
   // skate scratches
   ctx.lineWidth = 1;
   for (const sc of G.scratches) {
@@ -596,6 +687,23 @@ function drawStone(s, ghost) {
   circle(s.x, s.y, STONE_R, null); ctx.fillStyle = body; ctx.fill();
   ctx.beginPath(); ctx.arc(s.x, s.y, STONE_R, 0, Math.PI * 2);
   ctx.strokeStyle = 'rgba(30,40,55,.55)'; ctx.lineWidth = 1.6; ctx.stroke();
+  // granite speckles (deterministic per stone so they rotate with it)
+  ctx.save();
+  ctx.beginPath(); ctx.arc(s.x, s.y, STONE_R - 1, 0, Math.PI * 2); ctx.clip();
+  ctx.translate(s.x, s.y); ctx.rotate(s.rot || 0);
+  let seed = Math.floor(((s.id || 0.37) % 1) * 9973) + 17;
+  for (let i = 0; i < 26; i++) {
+    seed = (seed * 16807) % 2147483647;
+    const a = (seed % 628) / 100, rr2 = STONE_R * (0.68 + (seed % 30) / 100);
+    ctx.fillStyle = i % 3 ? 'rgba(52,64,78,.5)' : 'rgba(255,255,255,.55)';
+    ctx.beginPath();
+    ctx.arc(Math.cos(a) * rr2, Math.sin(a) * rr2, 1 + (seed % 10) / 7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+  // polished bevel ring catching the floodlights
+  ctx.beginPath(); ctx.arc(s.x, s.y, STONE_R - 2.2, Math.PI * 0.95, Math.PI * 1.75);
+  ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 2.4; ctx.stroke();
   // striking band
   ctx.beginPath(); ctx.arc(s.x, s.y, STONE_R * 0.82, 0, Math.PI * 2);
   ctx.strokeStyle = 'rgba(70,82,96,.65)'; ctx.lineWidth = 3.4; ctx.stroke();
@@ -689,7 +797,27 @@ function drawEffects() {
     ctx.strokeStyle = 'rgba(255,255,255,.55)'; ctx.lineWidth = 5; ctx.lineCap = 'round'; ctx.stroke();
     ctx.strokeStyle = 'rgba(66,135,245,.35)'; ctx.lineWidth = 2; ctx.stroke();
     ctx.restore();
+    // fading ghost stones along the path (broadcast tracer)
+    if (G.active && !G.active.dead) {
+      const step = Math.max(6, Math.floor(G.trail.length / 9));
+      for (let i = G.trail.length - step; i > 0; i -= step) {
+        ctx.save();
+        ctx.globalAlpha = 0.10 + 0.16 * (i / G.trail.length);
+        drawStone({ team: G.active.team, x: G.trail[i].x, y: G.trail[i].y, rot: G.active.rot, id: G.active.id }, false);
+        ctx.restore();
+      }
+    }
   }
+  // confetti
+  for (const c of G.confetti) {
+    ctx.save();
+    ctx.translate(c.x, c.y); ctx.rotate(c.rot);
+    ctx.globalAlpha = Math.max(0, Math.min(1, c.life - c.t));
+    ctx.fillStyle = c.color;
+    ctx.fillRect(-c.w / 2, -c.h / 2, c.w, c.h);
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
   for (const r of G.rings) {
     ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
     ctx.strokeStyle = r.color; ctx.lineWidth = 3; ctx.globalAlpha = Math.max(0, 1 - r.t * 2.4);
@@ -711,6 +839,137 @@ function drawEffects() {
     ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, y);
     ctx.restore();
   }
+}
+
+// ============================================================
+// Broadcast layer: house cam inset, momentum, toasts, banners
+// ============================================================
+function drawHouseCam() {
+  if (G.phase === 'title' || G.phase === 'matchEnd') return;
+  const x = 44, y = 396, w = 238, h = 196;
+  rr(x - 4, y - 4, w + 8, h + 8, 14);
+  ctx.fillStyle = 'rgba(7,24,43,.92)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,212,59,.55)'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.save();
+  rr(x, y, w, h, 10); ctx.clip();
+  const ice = ctx.createLinearGradient(x, y, x + w, y + h);
+  ice.addColorStop(0, '#eaf6ff'); ice.addColorStop(1, '#c3e2fa');
+  ctx.fillStyle = ice; ctx.fillRect(x, y, w, h);
+  // map house neighbourhood (button ±190px) into the inset
+  const scale = w / 380;
+  const mx = px => x + w / 2 + (px - HOUSE_X) * scale;
+  const my = py => y + h / 2 + (py - CY) * scale;
+  const rings = [
+    [HOUSE_R, '#1c5fb8'], [HOUSE_R * 0.72, '#f8fbff'],
+    [HOUSE_R * 0.46, '#d92b2b'], [HOUSE_R * 0.20, '#f8fbff']
+  ];
+  for (const [r, col] of rings) circle(mx(HOUSE_X), my(CY), r * scale, col);
+  ctx.strokeStyle = 'rgba(28,95,184,.5)'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.moveTo(x, my(CY)); ctx.lineTo(x + w, my(CY)); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(mx(HOUSE_X), y); ctx.lineTo(mx(HOUSE_X), y + h); ctx.stroke();
+  circle(mx(HOUSE_X), my(CY), 3.4, '#10243e');
+  // every live stone, magnified, with distance tag for the shot rock
+  const shot = shotRock();
+  for (const s of liveStones()) {
+    if (Math.abs(s.x - HOUSE_X) > 196 || Math.abs(s.y - CY) > 158) continue;
+    ctx.save();
+    ctx.translate(mx(s.x), my(s.y)); ctx.scale(scale * 1.25, scale * 1.25);
+    ctx.translate(-s.x, -s.y);
+    drawStone(s, false);
+    ctx.restore();
+    if (s === shot) {
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.arc(mx(s.x), my(s.y), STONE_R * scale * 1.25 + 5, 0, Math.PI * 2);
+      ctx.strokeStyle = TEAMS[s.team].main; ctx.lineWidth = 2.2; ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+  ctx.restore();
+  // header strip with live indicator
+  rr(x, y, w, 26, 10); ctx.fillStyle = 'rgba(7,24,43,.88)'; ctx.fill();
+  ctx.fillRect(x, y + 16, w, 10);
+  const blink = Math.sin(G.time * 5) > 0;
+  circle(x + 16, y + 13, 5, blink ? '#ff3b30' : 'rgba(255,59,48,.35)');
+  text('HOUSE CAM', x + 30, y + 14, 14, '#fff', 'left', 900);
+  const cur = scoreEnd();
+  const tag = cur.scorer
+    ? '+' + cur.pts + ' ' + TEAMS[cur.scorer].label
+    : 'EMPTY';
+  text(tag, x + w - 12, y + 14, 13, cur.scorer ? TEAMS[cur.scorer].light : '#a5d8ff', 'right', 900);
+}
+function momentum() {
+  // -1 (all CPU) .. +1 (all you): score, shot rock, hammer, stones left
+  let m = (G.score.red - G.score.yellow) * 0.16;
+  const cur = scoreEnd();
+  if (cur.scorer === 'red') m += 0.10 + cur.pts * 0.07;
+  if (cur.scorer === 'yellow') m -= 0.10 + cur.pts * 0.07;
+  m += G.hammer === 'red' ? 0.06 : -0.06;
+  m += (stonesLeft('red') - stonesLeft('yellow')) * 0.03;
+  return clamp(m, -1, 1);
+}
+function drawMomentum() {
+  if (G.phase === 'title') return;
+  const x = W / 2 - 196, y = 82, w = 392, h = 17;
+  rr(x, y, w, h, 8); ctx.fillStyle = 'rgba(7,24,43,.94)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(165,216,255,.35)'; ctx.lineWidth = 1.2; ctx.stroke();
+  const m = momentum();
+  const mid = x + w / 2, len = Math.abs(m) * (w / 2 - 4);
+  if (len > 2) {
+    rr(m >= 0 ? mid : mid - len, y + 2, len, h - 4, 5);
+    ctx.fillStyle = m >= 0 ? '#e03131' : '#f2b705'; ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(255,255,255,.8)';
+  ctx.fillRect(mid - 1, y + 1, 2, h - 2);
+  text('YOU', x + 9, y + h / 2 + 0.5, 11.5, '#ff8787', 'left', 900);
+  text('MOMENTUM', mid, y + h / 2 + 0.5, 10.5, 'rgba(255,255,255,.85)', 'center', 900);
+  text('CPU', x + w - 9, y + h / 2 + 0.5, 11.5, '#ffe066', 'right', 900);
+}
+function drawToasts() {
+  G.toasts.slice(0, 2).forEach((t, i) => {
+    const slide = clamp(t.t / 0.35, 0, 1);
+    const fade = t.t > 3.4 ? clamp((4.1 - t.t) / 0.7, 0, 1) : 1;
+    const x = 26 - (1 - slide) * 330, y = 118 + i * 74;
+    ctx.save(); ctx.globalAlpha = fade;
+    rr(x, y, 318, 64, 14);
+    const g = ctx.createLinearGradient(x, y, x + 318, y);
+    g.addColorStop(0, 'rgba(92,61,0,.96)'); g.addColorStop(0.25, 'rgba(7,24,43,.96)');
+    ctx.fillStyle = g; ctx.fill();
+    ctx.strokeStyle = '#ffd43b'; ctx.lineWidth = 2.2; ctx.stroke();
+    text(t.icon, x + 36, y + 33, 32, '#fff', 'center', 900);
+    text('ACHIEVEMENT', x + 68, y + 16, 11, '#ffd43b', 'left', 900);
+    text(t.name, x + 68, y + 34, 19, '#fff', 'left', 900);
+    text(t.desc, x + 68, y + 52, 12.5, '#cfe8ff', 'left', 700);
+    ctx.restore();
+  });
+}
+function drawEndBanner() {
+  if (G.endBannerT <= 0 || G.phase === 'title') return;
+  const t = 1.6 - G.endBannerT;
+  const slide = clamp(t / 0.3, 0, 1);
+  const fade = G.endBannerT < 0.45 ? G.endBannerT / 0.45 : 1;
+  ctx.save(); ctx.globalAlpha = fade;
+  const w = 560, x = W / 2 - w / 2, y = 300 - (1 - slide) * 46;
+  rr(x, y, w, 104, 20);
+  const g = ctx.createLinearGradient(x, y, x + w, y);
+  g.addColorStop(0, 'rgba(163,30,77,.94)'); g.addColorStop(0.5, 'rgba(7,24,43,.96)');
+  g.addColorStop(1, 'rgba(24,100,171,.94)');
+  ctx.fillStyle = g; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,212,59,.8)'; ctx.lineWidth = 2.6; ctx.stroke();
+  text('🥌 ' + G.endBannerText + ' 🥌', W / 2, y + 40, 46, '#fff', 'center', 900);
+  text('YOU ' + G.score.red + ' — ' + G.score.yellow + ' CPU · ' +
+       (G.hammer === 'red' ? 'you hold the hammer 🔨' : 'CPU holds the hammer 🔨'),
+       W / 2, y + 78, 19, '#ffe066', 'center', 800);
+  ctx.restore();
+}
+function drawSlowmoTag() {
+  if (G.slowmo <= 0) return;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,212,59,.5)'; ctx.lineWidth = 10;
+  ctx.strokeRect(5, 5, W - 10, H - 10);
+  rr(W - 196, 118, 170, 34, 10); ctx.fillStyle = 'rgba(7,24,43,.9)'; ctx.fill();
+  ctx.strokeStyle = '#ffd43b'; ctx.lineWidth = 1.8; ctx.stroke();
+  text('⏪ SLOW-MO', W - 111, 136, 18, '#ffe066', 'center', 900);
+  ctx.restore();
 }
 
 // ============================================================
@@ -835,8 +1094,15 @@ function drawAim() {
   const end = pts[pts.length - 1];
   drawStone({ team: 'red', x: end.x, y: end.y, rot: 0.6 }, true);
   const d = Math.hypot(end.x - HOUSE_X, end.y - CY);
-  const verdict = d < 30 ? 'ON THE BUTTON' : d <= HOUSE_R ? 'IN THE HOUSE' :
-    end.x < HOG_X ? 'SHORT — HOG RISK' : end.x < HOUSE_X - HOUSE_R ? 'GUARD ZONE' : 'THROUGH THE HOUSE';
+  const verdict = (d < 30 ? 'ON THE BUTTON' : d <= HOUSE_R ? 'IN THE HOUSE' :
+    end.x < HOG_X ? 'SHORT — HOG RISK' : end.x < HOUSE_X - HOUSE_R ? 'GUARD ZONE' : 'THROUGH THE HOUSE') +
+    ' · ' + Math.round(d) + ' from button';
+  // pulsing target ring on the predicted rest point
+  ctx.save();
+  ctx.setLineDash([7, 6]);
+  ctx.beginPath(); ctx.arc(end.x, end.y, STONE_R + 9 + Math.sin(G.time * 5) * 2.5, 0, Math.PI * 2);
+  ctx.strokeStyle = 'rgba(224,49,49,.85)'; ctx.lineWidth = 2.6; ctx.stroke();
+  ctx.restore();
   ctx.font = '800 15px "Segoe UI", Arial, sans-serif';
   const w = ctx.measureText(verdict).width + 24;
   rr(clamp(end.x - w / 2, 40, W - w - 40), end.y - 58, w, 26, 8);
@@ -1027,6 +1293,20 @@ function drawMatchEnd() {
        W / 2 - 180, 466, 18, '#cfe8ff', 'left', 700);
   text('Average draw distance: ' + avg + '   ·   CPU: ' + DIFFS[G.diff].name,
        W / 2 - 180, 494, 18, '#cfe8ff', 'left', 700);
+  // achievement wall
+  const got = ACHIEVEMENTS.filter(a => G.achievements[a.id]);
+  text('ACHIEVEMENTS  ' + got.length + ' / ' + ACHIEVEMENTS.length,
+       W / 2 - 250, 528, 15, '#ffd43b', 'left', 900);
+  ACHIEVEMENTS.forEach((a, i) => {
+    const x = W / 2 - 62 + i * 50;
+    const has = !!G.achievements[a.id];
+    circle(x, 528, 21, has ? 'rgba(255,212,59,.28)' : 'rgba(255,255,255,.07)');
+    ctx.beginPath(); ctx.arc(x, 528, 21, 0, Math.PI * 2);
+    ctx.strokeStyle = has ? '#ffd43b' : 'rgba(255,255,255,.25)'; ctx.lineWidth = 1.8; ctx.stroke();
+    ctx.save(); ctx.globalAlpha = has ? 1 : 0.32;
+    text(a.icon, x, 529, 21, '#fff', 'center', 900);
+    ctx.restore();
+  });
   const pulse = 1 + Math.sin(G.time * 3.4) * 0.03;
   ctx.save(); ctx.translate(W / 2, 576); ctx.scale(pulse, pulse);
   text('▶  ENTER / click — rematch', 0, 0, 28, '#ffe066', 'center', 900);
@@ -1135,6 +1415,15 @@ let lastTs = 0;
 function update(dt) {
   G.time += dt;
   if (G.msgT > 0) G.msgT -= dt;
+  G.excite = Math.max(0, G.excite - dt * 0.22);
+  if (G.endBannerT > 0) G.endBannerT -= dt;
+  for (const t of G.toasts) t.t += dt;
+  G.toasts = G.toasts.filter(t => t.t < 4.1);
+  for (const c of G.confetti) {
+    c.t += dt; c.x += c.vx * dt + Math.sin(G.time * 3 + c.rot) * 22 * dt;
+    c.y += c.vy * dt; c.rot += c.vr * dt;
+  }
+  G.confetti = G.confetti.filter(c => c.t < c.life && c.y < H + 30);
   G.shake = Math.max(0, G.shake - dt * 26);
   // effects
   for (const p of G.particles) { p.t += dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 130 * dt; p.vx *= 0.985; }
@@ -1175,7 +1464,9 @@ function update(dt) {
       G.sweepPhase += dt * 17;
       if (Math.random() < 0.35) sweepNoise();
     }
-    stepPhysics(dt);
+    const scale = G.slowmo > 0 ? 0.32 : 1;
+    if (G.slowmo > 0) G.slowmo -= dt;
+    stepPhysics(dt * scale);
     if (!anyMoving()) settleThrow();
   }
   if (G.phase === 'endScore') {
@@ -1198,7 +1489,12 @@ function render() {
   drawEffects();
   drawAim();
   ctx.restore();
+  drawHouseCam();
   drawHUD();
+  drawMomentum();
+  drawToasts();
+  drawEndBanner();
+  drawSlowmoTag();
   if (G.phase === 'title') drawTitle();
   if (G.phase === 'endScore') drawEndScore();
   if (G.phase === 'matchEnd') drawMatchEnd();
@@ -1219,7 +1515,8 @@ window.BB = {
   get state() { return G; },
   start: startMatch,
   throwNow(power) { if (G.phase === 'aim') throwStone('red', G.aimAngle, power || 0.42, G.curl); },
-  setShot, autoAim
+  setShot, autoAim, unlock, confettiRain,
+  step(dt) { update(dt || 0.05); }
 };
 </script>
 </body>
